@@ -76,6 +76,58 @@
     axios.get('/fun/open-plugins');
   });
 
+  let reloadingPlugins = false;
+  $('#reload-plugins').on('click', () => {
+    if (reloadingPlugins) return;
+    reloadingPlugins = true;
+    const $btn = $('#reload-plugins');
+    $btn.addClass('is-loading');
+    axios.get('/fun/reload-plugins')
+      .then(response => {
+        const result = response.data;
+        if (result.ok) {
+          alert('Plugins reloaded successfully:\n' + (result.loaded.join('\n') || '(none)'));
+        } else {
+          alert('Plugin reload failed:\n' + result.errors.join('\n'));
+        }
+        window.location.reload(true);
+      })
+      .catch(() => {
+        alert('Failed to reload plugins. Check server logs for details.');
+      })
+      .finally(() => {
+        $btn.removeClass('is-loading');
+        reloadingPlugins = false;
+      });
+  });
+
+  let reloadingDB = false;
+  $('#reload-savedata').on('click', () => {
+    if (reloadingDB) return;
+    reloadingDB = true;
+    const $btn = $('#reload-savedata');
+    $btn.addClass('is-loading');
+    axios.get('/fun/reload-savedata')
+      .then(response => {
+        const result = response.data;
+        if (result.ok) {
+          alert('Savedata reloaded successfully:\n' + result.reloaded.join('\n'));
+        } else {
+          alert(
+            'Savedata reloaded with errors.\nOK: ' + result.reloaded.join(', ') +
+            '\nFailed: ' + result.errors.join(', ')
+          );
+        }
+      })
+      .catch(() => {
+        alert('Failed to reload savedata. Check console for details.');
+      })
+      .finally(() => {
+        $btn.removeClass('is-loading');
+        reloadingDB = false;
+      });
+  });
+
   $('[jdenticon]').each(function (i, obj) {
     var str = $(this).attr('jdenticon');
     var size = $(this).attr('jdenticon-size');

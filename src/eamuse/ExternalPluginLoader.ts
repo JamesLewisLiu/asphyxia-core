@@ -39,6 +39,8 @@ import {
   CONFIG_OPTIONS,
   FILE_OPTIONS,
   PluginRegisterFile,
+  CONFIG_MAP,
+  DATAFILE_MAP,
 } from '../utils/ArgConfig';
 import { EamusePlugin, WebUIEventHandler } from './EamusePlugin';
 import { EamuseRouteHandler } from './EamuseRouteContainer';
@@ -47,7 +49,7 @@ import _ from 'lodash';
 import { isPlainObject } from 'lodash';
 import { VERSION } from '../utils/Consts';
 import { card2nfc, nfc2card } from '../utils/CardCipher';
-import { PluginRegisterModules } from '.';
+import { PluginRegisterModules, ROOT_CONTAINER } from '.';
 
 /** Caller Detection */
 export function GetCallerPlugin(): string {
@@ -93,8 +95,8 @@ export type PluginDetect = {
   core: boolean;
 };
 
-export function LoadExternalPlugins() {
-  /* Exposing API */
+/** Setup the global API namespace. Called once on startup. */
+function SetupGlobalAPI() {
   const $: any = global;
 
   const tsconfig = path.join(PLUGIN_PATH, 'tsconfig.json');
@@ -208,42 +210,6 @@ export function LoadExternalPlugins() {
   $.CORE_VERSION_MAJOR = parseInt(VERSION.split('.')[0].substr(1));
   $.CORE_VERSION_MINOR = parseInt(VERSION.split('.')[1]);
 
-  function EnableRegisterNamespace(plugin: EamusePlugin) {
-    $.R.GameCode = (gameCode: string) => {
-      plugin.RegisterGameCode(gameCode);
-    };
-    $.R.Route = (method: string, handler?: boolean | EamuseRouteHandler) => {
-      plugin.RegisterRoute(method, handler);
-    };
-    $.R.Unhandled = (handler?: EamuseRouteHandler) => {
-      plugin.RegisterUnhandled(handler);
-    };
-    $.R.Contributor = (name: string, link?: string) => {
-      plugin.RegisterContributor(name, link);
-    };
-    $.R.WebUIEvent = (event: string, callback: WebUIEventHandler) => {
-      plugin.RegisterWebUIEvent(event, callback);
-    };
-    $.R.Config = (key: string, options: CONFIG_OPTIONS) => {
-      PluginRegisterConfig(plugin.Identifier, key, options);
-    };
-    $.R.DataFile = (path: string, options?: FILE_OPTIONS) => {
-      PluginRegisterFile(plugin.Identifier, path, options);
-    };
-    $.R.ExtraModuleHandler = (handler: (model: string) => Promise<string[] | string>) => {
-      PluginRegisterModules(plugin.Identifier, handler);
-    };
-  }
-
-  function DisableRegisterNamespace() {
-    $.R.GameCode = () => {};
-    $.R.Route = () => {};
-    $.R.Unhandled = () => {};
-    $.R.Contributor = () => {};
-    $.R.Config = () => {};
-    $.R.WebUIEvent = () => {};
-  }
-
   if (!ARGS.dev) {
     $.console.log = () => {};
     $.console.warn = () => {};
@@ -278,18 +244,63 @@ export function LoadExternalPlugins() {
       Logger.error(msgs.join(' '), { plugin: 'unknown' });
     }
   };
+}
 
+/** Wire up $.R to point at a specific plugin during its register() call. */
+function EnableRegisterNamespace(plugin: EamusePlugin) {
+  const $: any = global;
+
+  $.R.GameCode = (gameCode: string) => {
+    plugin.RegisterGameCode(gameCode);
+  };
+  $.R.Route = (method: string, handler?: boolean | EamuseRouteHandler) => {
+    plugin.RegisterRoute(method, handler);
+  };
+  $.R.Unhandled = (handler?: EamuseRouteHandler) => {
+    plugin.RegisterUnhandled(handler);
+  };
+  $.R.Contributor = (name: string, link?: string) => {
+    plugin.RegisterContributor(name, link);
+  };
+  $.R.WebUIEvent = (event: string, callback: WebUIEventHandler) => {
+    plugin.RegisterWebUIEvent(event, callback);
+  };
+  $.R.Config = (key: string, options: CONFIG_OPTIONS) => {
+    PluginRegisterConfig(plugin.Identifier, key, options);
+  };
+  $.R.DataFile = (filePath: string, options?: FILE_OPTIONS) => {
+    PluginRegisterFile(plugin.Identifier, filePath, options);
+  };
+  $.R.ExtraModuleHandler = (handler: (model: string) => Promise<string[] | string>) => {
+    PluginRegisterModules(plugin.Identifier, handler);
+  };
+}
+
+/** Reset $.R to no-ops so no plugin can accidentally register after its turn. */
+function DisableRegisterNamespace() {
+  const $: any = global;
+
+  $.R.GameCode = () => {};
+  $.R.Route = () => {};
+  $.R.Unhandled = () => {};
+  $.R.Contributor = () => {};
+  $.R.Config = () => {};
+  $.R.WebUIEvent = () => {};
+}
+
+/** Scan plugins/ directory, require each, and call register(). */
+function ScanAndLoadPlugins(): EamusePlugin[] {
   const loaded: EamusePlugin[] = [];
 
   try {
-    const plugins = readdirSync(PLUGIN_PATH, {
+    const dirs = readdirSync(PLUGIN_PATH, {
       encoding: 'utf8',
       withFileTypes: true,
-    }).filter(fileName => fileName.isDirectory());
+    }).filter(f => f.isDirectory());
 
     const instances: { instance: any; name: string }[] = [];
 
-    for (const dir of plugins) {
+    for (const dir of dirs) {
       const name = path.basename(dir.name);
       const pluginPath = path.resolve(PLUGIN_PATH, dir.name);
 
@@ -306,7 +317,6 @@ export function LoadExternalPlugins() {
         if (instance && instance.default != null) {
           instance = instance.default;
         }
-
         instances.push({ instance, name });
       } catch (err) {
         Logger.error(`Failed to load`, { plugin: name });
@@ -326,7 +336,6 @@ export function LoadExternalPlugins() {
       }
     }
 
-    /* Disable route registering after external module has been loaded */
     DisableRegisterNamespace();
   } catch (err) {
     Logger.warn(`can not find "plugins" directory.`);
@@ -334,4 +343,44 @@ export function LoadExternalPlugins() {
   }
 
   return loaded;
+}
+
+export function LoadExternalPlugins(): EamusePlugin[] {
+  SetupGlobalAPI();
+  return ScanAndLoadPlugins();
+}
+
+export function ReloadExternalPlugins(): { loaded: string[]; errors: string[] } {
+  Logger.info('Hot-reloading plugins...', { plugin: 'core' });
+
+  // 1. Collect plugin paths that are currently in require.cache so we can evict them
+  const pluginCacheKeys = Object.keys(require.cache).filter(k => k.startsWith(PLUGIN_PATH));
+  for (const key of pluginCacheKeys) {
+    delete require.cache[key];
+  }
+  Logger.info(`Evicted ${pluginCacheKeys.length} module(s) from require cache`, { plugin: 'core' });
+
+  // 2. Clean up CONFIG_MAP and DATAFILE_MAP for all non-core entries
+  for (const key of Object.keys(CONFIG_MAP)) {
+    if (key !== 'core') {
+      delete CONFIG_MAP[key];
+    }
+  }
+  for (const key of Object.keys(DATAFILE_MAP)) {
+    delete DATAFILE_MAP[key];
+  }
+
+  // 3. Re-scan and load plugins
+  const newPlugins = ScanAndLoadPlugins();
+
+  // 4. Replace plugins in the live router (atomic swap)
+  ROOT_CONTAINER.replacePlugins(newPlugins);
+
+  // Update process title
+  process.title = process.title.replace(/Plugins: \d+/, `Plugins: ${newPlugins.length}`);
+
+  const loaded = newPlugins.map(p => p.Identifier);
+  Logger.info(`Plugin reload complete. Loaded: [${loaded.join(', ') || 'none'}]`, { plugin: 'core' });
+
+  return { loaded, errors: [] };
 }

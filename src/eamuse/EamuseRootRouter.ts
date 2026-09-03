@@ -44,6 +44,17 @@ export class EamuseRootRouter {
     }
   }
 
+  public replacePlugins(plugins: EamusePlugin[]) {
+    // Clear existing plugin maps
+    for (const key of Object.keys(this.pluginMap)) {
+      delete this.pluginMap[key];
+    }
+    for (const key of Object.keys(this.pluginMapID)) {
+      delete this.pluginMapID[key];
+    }
+    this.plugin(plugins);
+  }
+
   public async run(
     gameCode: string,
     moduleName: string,

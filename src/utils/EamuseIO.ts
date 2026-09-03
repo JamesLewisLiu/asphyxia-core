@@ -100,6 +100,52 @@ const GET_DB = async (affiliation: string) => {
   return DBInstances[affiliation];
 };
 
+export const ReloadSavedata = async (): Promise<{ ok: boolean; reloaded: string[]; errors: string[] }> => {
+  const keys = Object.keys(DBInstances);
+  const reloaded: string[] = [];
+  const errors: string[] = [];
+
+  // Reload core.db first
+  try {
+    const newCoreDB = await LoadDatabase(COREDB_FILE);
+    if (newCoreDB) {
+      CoreDB = newCoreDB;
+      reloaded.push('core.db');
+    } else {
+      errors.push('core.db');
+    }
+  } catch (err) {
+    Logger.error(`Failed to reload core.db: ${err}`);
+    errors.push('core.db');
+  }
+
+  // Reload all plugin DBs
+  for (const key of keys) {
+    const file = path.join(SAVE_PATH, `${key}.db`);
+    try {
+      const newDB = await LoadDatabase(file);
+      if (newDB) {
+        DBInstances[key] = newDB;
+        reloaded.push(`${key}.db`);
+      } else {
+        delete DBInstances[key];
+        errors.push(`${key}.db`);
+      }
+    } catch (err) {
+      Logger.error(`Failed to reload ${key}.db: ${err}`);
+      delete DBInstances[key];
+      errors.push(`${key}.db`);
+    }
+  }
+
+  Logger.info(`Savedata reloaded: [${reloaded.join(', ')}]`, { plugin: 'core' });
+  if (errors.length > 0) {
+    Logger.warn(`Savedata reload errors: [${errors.join(', ')}]`, { plugin: 'core' });
+  }
+
+  return { ok: errors.length === 0, reloaded, errors };
+};
+
 const ID_GEN = new hashids('AsphyxiaCORE', 15, '0123456789ABCDEF');
 
 export function PrepareDirectory(dir: string = ''): string {
