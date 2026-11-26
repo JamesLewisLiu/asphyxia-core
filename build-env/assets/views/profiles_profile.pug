@@ -31,16 +31,16 @@ block content
                         .control
                           input.input(type='password' size='4' maxlength='4' placeholder='••••' name='pin')
                   .field.is-horizontal.is-narrow
-                    .field-label.is-normal
-                      label.label(for='allow-any-pin') PIN verification
+                    .field-label
+                      label.label(for='allow-any-pin') Accept any PIN
                     .field-body
                       .field
                         .control
-                          .select
-                            select#allow-any-pin(name='allowAnyPin' aria-describedby='pin-verification-help')
-                              option(value='false' selected=profile.allowAnyPin !== true) Require matching PIN
-                              option(value='true' selected=profile.allowAnyPin === true) Accept any PIN
-                        p.help#pin-verification-help The saved PIN is used when matching is required.
+                          input(type='hidden' name='pinVerificationSubmitted' value='true')
+                          label.switch.is-rounded
+                            input#allow-any-pin(type='checkbox' role='switch' name='allowAnyPin' value='true' checked=profile.allowAnyPin === true aria-describedby='pin-verification-help')
+                            span.check
+                        p.help#pin-verification-help When off, this profile requires its saved PIN.
                   .field.is-horizontal.is-narrow(data-tooltip="Only used in WebUI")
                     .field-label.is-normal
                       label.label Name

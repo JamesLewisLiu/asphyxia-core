@@ -1,6 +1,6 @@
 ## Unreleased
 
-- **CORE / WebUI**: Added an opt-in PIN verification setting for each profile. Profiles require their saved PIN by default and can be configured to accept any entered PIN.
+- **CORE / WebUI**: Added an **Accept any PIN** switch to each profile. Profiles require their saved PIN by default.
 
 ## v1.70b
 

@@ -305,6 +305,8 @@ webui.post(
     const allowAnyPin = req.body.allowAnyPin;
     if (allowAnyPin === 'true' || allowAnyPin === 'false') {
       update.allowAnyPin = allowAnyPin === 'true';
+    } else if (allowAnyPin === undefined && req.body.pinVerificationSubmitted === 'true') {
+      update.allowAnyPin = false;
     }
 
     await UpdateProfile(refid, update);
