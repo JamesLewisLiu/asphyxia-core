@@ -44,8 +44,8 @@ cardmng.add('cardmng.inquire', async (info, data, send) => {
     return send.status(112);
   }
 
-  if (profile.pin === 'unset') {
-    // need update pin
+  if (profile.pin === 'unset' && profile.allowAnyPin !== true) {
+    // Prompt for PIN setup when this profile requires a matching PIN.
     return send.status(112);
   }
 
@@ -100,7 +100,7 @@ cardmng.add('cardmng.getrefid', async (info, data, send) => {
 
 cardmng.add('cardmng.authpass', async (info, data, send) => {
   const refid = get(data, '@attr.refid', null);
-  const pass = get(data, '@attr.pass', '-1');
+  const pass = get(data, '@attr.pass');
 
   const profile = await FindProfile(refid);
 
@@ -108,11 +108,14 @@ cardmng.add('cardmng.authpass', async (info, data, send) => {
     return send.status(110);
   }
 
-  if (profile.pin !== pass) {
+  if (typeof pass !== 'string' || pass.length === 0) {
     return send.status(116);
   }
 
-  // Right password
+  if (profile.allowAnyPin !== true && profile.pin !== pass) {
+    return send.status(116);
+  }
+
   send.success();
 });
 

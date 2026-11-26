@@ -295,12 +295,16 @@ webui.post(
   urlencoded({ extended: true, limit: '50mb' }),
   wrap(async (req, res) => {
     const refid = req.params['refid'];
-    const update: any = {};
+    const update: { pin?: string; name?: string; allowAnyPin?: boolean } = {};
     if (req.body.pin) {
       update.pin = req.body.pin;
     }
     if (req.body.name) {
       update.name = req.body.name;
+    }
+    const allowAnyPin = req.body.allowAnyPin;
+    if (allowAnyPin === 'true' || allowAnyPin === 'false') {
+      update.allowAnyPin = allowAnyPin === 'true';
     }
 
     await UpdateProfile(refid, update);

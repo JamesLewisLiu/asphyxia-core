@@ -399,6 +399,7 @@ export async function CreateProfile(pin: string, gameCode: string) {
       __s: 'profile',
       __refid: refid,
       pin,
+      allowAnyPin: false,
       name,
       models: [gameCode],
     });

@@ -1,3 +1,7 @@
+## Unreleased
+
+- **CORE / WebUI**: Added an opt-in PIN verification setting for each profile. Profiles require their saved PIN by default and can be configured to accept any entered PIN.
+
 ## v1.70b
 
 - **CORE**: Fixed eamuse service URLs including the local port when not using a reverse proxy
